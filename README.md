@@ -71,6 +71,7 @@ download it yourself, for example with the Kaggle CLI:
 ```bash
 kaggle competitions download -c ieee-fraud-detection -p data/raw && unzip data/raw/*.zip -d data/raw
 make train            # feature engineering + LightGBM on the first 80% -> models/, data/processed/
+make anomalies        # optional Isolation Forest -> models/modelo_anomalias.pkl (not tracked in git, 93 MB; API/dashboard work without it)
 make evaluate         # time-based train/val/test protocol -> results/, models/threshold.json
 make dashboard        # Streamlit + SHAP on the test split
 ```

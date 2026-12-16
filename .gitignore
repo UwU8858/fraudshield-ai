@@ -11,3 +11,4 @@ catboost_info/
 .ruff_cache/
 .env
 prueba.ipynb
+models/modelo_anomalias.pkl

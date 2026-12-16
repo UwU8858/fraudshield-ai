@@ -90,6 +90,8 @@ make train      # o: python src/train.py
 
 Esto genera `models/modelo_final.pkl` y los datasets procesados en `data/processed/`.
 
+Opcional: `make anomalies` regenera `models/modelo_anomalias.pkl` (Isolation Forest, 93 MB; no está en git). La API y el dashboard funcionan sin él.
+
 ### 4. Correr la API
 
 ```bash

@@ -1,5 +1,5 @@
 PY ?= python
-.PHONY: install install-dev data train evaluate api dashboard test lint docker
+.PHONY: install install-dev data train anomalies evaluate api dashboard test lint docker
 
 install:            ## runtime deps
 	$(PY) -m pip install -r requirements.txt
@@ -9,6 +9,9 @@ install-dev:        ## runtime + tests + lint + dashboard
 
 train:              ## FE + LightGBM on the first 80% (needs data/raw/*.csv); writes models/ and data/processed/
 	$(PY) src/train.py
+
+anomalies:          ## optional Isolation Forest -> models/modelo_anomalias.pkl (needs data/processed/, so run `make train` first)
+	$(PY) src/anomaly_detection.py
 
 evaluate:           ## honest train/val/test protocol; writes results/ and models/threshold.json
 	$(PY) src/evaluate.py

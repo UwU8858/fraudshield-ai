@@ -35,6 +35,17 @@ modelo = None
 stats = None
 feature_cols = None
 umbral = 0.5
+detector_anomalias = None  # opcional: models/modelo_anomalias.pkl (make anomalies)
+
+
+def _cargar_detector_anomalias(ruta=None):
+    """Optional Isolation Forest. If the file is missing, warn and return None."""
+    ruta = ruta or os.path.join(BASE_DIR, 'models', 'modelo_anomalias.pkl')
+    if not os.path.exists(ruta):
+        logging.warning("modelo_anomalias.pkl no existe; se omite la capa de anomalias "
+                        "(genera con `make anomalies`).")
+        return None
+    return joblib.load(ruta)
 
 
 def _cargar_umbral():
@@ -51,11 +62,12 @@ def _cargar_umbral():
 @asynccontextmanager
 async def lifespan(app):
     """Load the model and feature-engineering statistics once at startup."""
-    global modelo, stats, feature_cols, umbral
+    global modelo, stats, feature_cols, umbral, detector_anomalias
     modelo = joblib.load(os.path.join(BASE_DIR, 'models', 'modelo_final.pkl'))
     stats = joblib.load(os.path.join(BASE_DIR, 'models', 'feature_engineering_stats.pkl'))
     feature_cols = joblib.load(os.path.join(BASE_DIR, 'models', 'feature_cols.pkl'))
     umbral = _cargar_umbral()
+    detector_anomalias = _cargar_detector_anomalias()
     yield
 
 
@@ -69,7 +81,8 @@ class TransaccionInput(BaseModel):
 
 @app.get("/")
 def raiz():
-    return {"mensaje": "FraudShield AI API activa. Ve a /docs para la documentación interactiva."}
+    return {"mensaje": "FraudShield AI API activa. Ve a /docs para la documentación interactiva.",
+            "detector_anomalias": detector_anomalias is not None}
 
 
 @app.post("/predecir")

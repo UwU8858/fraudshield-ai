@@ -46,3 +46,14 @@ def test_missing_fields_is_an_error_not_a_crash(client):
 
 def test_bad_body_is_422(client):
     assert client.post("/predecir", json={}).status_code == 422
+
+
+def test_api_works_without_anomaly_model(tmp_path, monkeypatch):
+    """models/modelo_anomalias.pkl is optional: missing file -> None, API still serves."""
+    assert api._cargar_detector_anomalias(str(tmp_path / "no_existe.pkl")) is None
+    monkeypatch.setattr(api, "_cargar_detector_anomalias", lambda ruta=None: None)
+    with open(os.path.join(RAIZ, "ejemplo_transaccion.json")) as f:
+        payload = json.load(f)
+    with TestClient(api.app) as c:
+        assert c.get("/").json()["detector_anomalias"] is False
+        assert c.post("/predecir", json=payload).status_code == 200
