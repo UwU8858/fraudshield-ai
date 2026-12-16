@@ -1,0 +1,11 @@
+venv/
+data/
+logs/
+notebooks/
+docs/
+results/
+tests/
+models/hyperparam_search/
+models/modelo_anomalias.pkl
+__pycache__/
+.git/

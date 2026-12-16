@@ -1,0 +1,3 @@
+-r requirements.txt
+streamlit==1.59.1
+shap==0.51.0

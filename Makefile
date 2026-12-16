@@ -1,0 +1,29 @@
+PY ?= python
+.PHONY: install install-dev data train evaluate api dashboard test lint docker
+
+install:            ## runtime deps
+	$(PY) -m pip install -r requirements.txt
+
+install-dev:        ## runtime + tests + lint + dashboard
+	$(PY) -m pip install -r requirements-dev.txt -r requirements-dashboard.txt
+
+train:              ## FE + LightGBM on the first 80% (needs data/raw/*.csv); writes models/ and data/processed/
+	$(PY) src/train.py
+
+evaluate:           ## honest train/val/test protocol; writes results/ and models/threshold.json
+	$(PY) src/evaluate.py
+
+api:                ## http://localhost:8000/docs  (uses the model shipped in models/)
+	$(PY) -m uvicorn api:app --host 0.0.0.0 --port 8000
+
+dashboard:          ## needs data/processed/ (run `make train` first)
+	$(PY) -m streamlit run app.py
+
+test:
+	$(PY) -m pytest -q
+
+lint:
+	$(PY) -m ruff check .
+
+docker:
+	docker build -t fraudshield-api . && docker run --rm -p 8000:8000 fraudshield-api

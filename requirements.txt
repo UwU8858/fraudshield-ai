@@ -1,8 +1,12 @@
-fastapi
-uvicorn
-pandas
-lightgbm
-joblib
-pydantic
-pyarrow
-scikit-learn
+# Runtime (API + training). Pinned: the .pkl files in models/ were created with
+# these exact versions, and pickles are not guaranteed to load across versions.
+fastapi==0.139.0
+uvicorn==0.51.0
+pandas==3.0.3
+numpy==2.4.6
+lightgbm==4.6.0
+scikit-learn==1.9.0
+joblib==1.5.3
+pydantic==2.13.4
+pyarrow==25.0.0
+matplotlib==3.11.0
