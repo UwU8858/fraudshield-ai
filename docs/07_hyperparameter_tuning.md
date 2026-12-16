@@ -35,7 +35,7 @@ También se dividió la función de agrupación por cardinalidad alta en
 reemplazando la versión anterior que mezclaba ambas fases.
 
 Esta refactorización es reutilizable para cualquier split futuro del
-proyecto (Etapa 10 - pipeline reproducible, Etapa 12 - API en producción).
+proyecto (Etapa 10 - pipeline reproducible, Etapa 12 - API).
 
 ## Técnica de búsqueda: Random Search con validación temporal
 

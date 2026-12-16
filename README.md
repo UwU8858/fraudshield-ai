@@ -1,127 +1,115 @@
 # FraudShield AI
 
-Sistema de detección de fraude financiero con Machine Learning — proyecto de portafolio que cubre el ciclo completo de un producto de ciencia de datos: desde la definición del problema de negocio hasta el despliegue de un modelo en producción, con explicabilidad, monitoreo y una interfaz interactiva.
+[![CI](https://github.com/UwU8858/fraudshield-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/UwU8858/fraudshield-ai/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Tabla de contenido
+*Versión en español: [README.es.md](README.es.md)*
 
-- [Resumen del proyecto](#resumen-del-proyecto)
-- [Arquitectura](#arquitectura)
-- [Dataset](#dataset)
-- [Resultados principales](#resultados-principales)
-- [Estructura del repositorio](#estructura-del-repositorio)
-- [Cómo correr el proyecto](#cómo-correr-el-proyecto)
-- [Documentación por etapa](#documentación-por-etapa)
+**Fraud detection on card transactions, tuned for business cost instead of accuracy.**
+A portfolio project (not a production system): LightGBM trained on the public
+[IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) data, a time-based
+evaluation, a FastAPI service, a Streamlit dashboard with SHAP explanations and a Docker image.
+Aimed at data-science readers who want to see an end-to-end, honestly evaluated fraud model.
 
-## Resumen del proyecto
+## Results
 
-FraudShield AI busca minimizar la **pérdida neta del negocio** — la suma del costo por fraude no detectado más el costo por fricción de falsos positivos — en lugar de simplemente maximizar la detección de fraude a cualquier costo. El proyecto está diseñado conceptualmente como un sistema de **detección en cascada** de dos etapas (filtro rápido en tiempo real + análisis profundo asíncrono), inspirado en cómo operan sistemas reales de la industria (Stripe Radar, PayPal). Esta implementación se enfoca en la **Etapa 2** de esa arquitectura: el modelo de análisis profundo con feature engineering avanzado y explicabilidad.
+Everything is split **by time** (IEEE-CIS is temporal): train = first 64%, validation = next 16%,
+test = last 20% (118,108 transactions, 3.44% fraud). Feature statistics and the model are fit on
+train only; the cost threshold is chosen on validation only. Reproduce with `make evaluate`
+(about 2 minutes on a laptop; numbers are in [`results/metrics.json`](results/metrics.json)).
 
-## Arquitectura
+| Metric (test) | Value |
+|---|---|
+| PR-AUC (random baseline = 0.034) | **0.479** |
+| ROC-AUC | 0.892 |
+| PR-AUC of the model shipped in `models/` (trained on the first 80%) | 0.523 |
 
-```
-Datos crudos (Kaggle IEEE-CIS)
-        │
-        ▼
-  Feature Engineering (src/feature_engineering.py)
-        │
-        ▼
-  Modelo LightGBM (models/modelo_final.pkl)
-        │
-        ├──► API REST (api.py, FastAPI)
-        ├──► Dashboard interactivo (app.py, Streamlit)
-        └──► Capa complementaria de anomalías (src/anomaly_detection.py)
-```
+Business cost on the test set, using fixed assumptions (false positive = USD 3.47 review fee,
+false negative = amount x 4.41; both are published industry estimates, not measured here):
 
-## Dataset
+| Decision rule | Total cost |
+|---|---|
+| Approve everything (no model) | $2,689,810 |
+| Threshold 0.5 (default) | $2,144,326 |
+| Flag everything as fraud | $395,733 |
+| **Threshold 0.006 (chosen on validation)** | **$311,557** |
 
-[IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) (Kaggle, datos reales de Vesta Corporation): ~590,000 transacciones, ~434 columnas originales, con un desbalance de clases de 96.5% legítimas / 3.5% fraude.
+![Precision-recall curve](results/pr_curve.png)
+![Cost vs threshold](results/cost_vs_threshold.png)
 
-Se eligió sobre el dataset clásico de tarjetas de crédito (ULB) porque este último viene con features ya transformadas por PCA (anónimas), lo que elimina la posibilidad de hacer feature engineering real — una de las habilidades centrales que este proyecto busca demostrar.
+**Read this before quoting the numbers.** With these cost assumptions the cheapest policy is to
+flag about 63% of transactions for review, which no real team could do. The model only beats
+"flag everything" by about 21%. The 0.5 threshold looks fine by accuracy but is nearly as costly
+as having no model. The point of the project is the method (time split, threshold chosen
+without seeing test, explicit cost function), not the dollar figure. See the
+[model card](docs/model_card.md) for limits and biases.
 
-## Resultados principales
+## Quick start
 
-- **Modelo final:** LightGBM (configuración por defecto). Se comparó contra XGBoost, CatBoost y una regresión logística baseline. LightGBM se eligió por su balance entre calidad (PR-AUC ≈ 0.48 en test) y velocidad de entrenamiento, relevante para la etapa de optimización de hiperparámetros.
-- **Feature Engineering:** 15 features de nulidad por bloque en las columnas anónimas `V*` (detectadas automáticamente por correlación de nulidad), imputación con mediana, agrupación de variables categóricas de alta cardinalidad, y una feature derivada de monto relativo por tarjeta.
-- **Optimización de hiperparámetros:** se probó extensivamente, mostrando mejoras aparentes en validación que no se sostenían en el conjunto de test — evidencia real de por qué nunca se debe optimizar sobre el conjunto de evaluación final. Se conservó la configuración por defecto.
-- **Explicabilidad (SHAP):** confirma que las variables más importantes coinciden con los hallazgos del análisis exploratorio (tipo de tarjeta, tipo de producto), y revela que columnas nunca analizadas individualmente en el EDA (bloques `V`, `C`, `D`) también son relevantes para el modelo.
-- **Función de costo de negocio:** se construyó con datos reales de la industria (costo de revisión manual ≈ $3.47 USD, multiplicador de costo total de fraude ≈ 4.41x), encontrando que el umbral de decisión que minimiza el costo real de negocio es sustancialmente más bajo que el umbral óptimo según métricas puramente estadísticas (F1).
-
-## Estructura del repositorio
-
-```
-├── docs/               # Documentación detallada de cada una de las 15 etapas del proyecto
-├── models/             # Modelo entrenado y artefactos de Feature Engineering (.pkl)
-├── notebooks/          # Notebooks de exploración, EDA y bitácora del proyecto
-├── src/
-│   ├── feature_engineering.py   # Funciones fit/transform reutilizables
-│   ├── train.py                 # Pipeline de entrenamiento del modelo principal
-│   └── anomaly_detection.py     # Capa complementaria (Isolation Forest)
-├── api.py              # API REST (FastAPI)
-├── app.py              # Dashboard interactivo (Streamlit)
-├── Dockerfile          # Contenedor para desplegar la API
-└── requirements.txt
-```
-
-## Cómo correr el proyecto
-
-### 1. Clonar el repositorio y preparar el entorno
+Python 3.11. The pickled model needs the exact library versions pinned in `requirements.txt`.
 
 ```bash
 git clone https://github.com/UwU8858/fraudshield-ai.git
 cd fraudshield-ai
-python3.11 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+python3.11 -m venv venv && source venv/bin/activate
+make install-dev      # pinned dependencies (API, dashboard, tests)
+make test             # 13 tests, no Kaggle data needed
+make api              # http://localhost:8000/docs  (uses the model included in models/)
 ```
 
-### 2. Descargar el dataset
-
-Este repositorio no incluye los datos crudos (por tamaño). Descarga el dataset [IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) de Kaggle y coloca los archivos CSV en `data/raw/`.
-
-### 3. Entrenar el modelo
+Try it:
 
 ```bash
-python src/train.py
+curl -X POST localhost:8000/predecir -H "Content-Type: application/json" -d @ejemplo_transaccion.json
 ```
 
-Esto genera `models/modelo_final.pkl` y los datasets procesados en `data/processed/`.
+### Reproduce training, evaluation and dashboard (needs the Kaggle data)
 
-### 4. Correr la API
+The Kaggle data is **not redistributed** here (Kaggle competition rules). Accept the rules and
+download it yourself, for example with the Kaggle CLI:
 
 ```bash
-uvicorn api:app --reload
+kaggle competitions download -c ieee-fraud-detection -p data/raw && unzip data/raw/*.zip -d data/raw
+make train            # feature engineering + LightGBM on the first 80% -> models/, data/processed/
+make evaluate         # time-based train/val/test protocol -> results/, models/threshold.json
+make dashboard        # Streamlit + SHAP on the test split
 ```
 
-Documentación interactiva disponible en `http://localhost:8000/docs`.
+`make train` needs roughly 8 GB of RAM. Docker: `make docker` builds the API image
+(it copies only the files the API needs).
 
-### 5. Correr el dashboard
+## How it works
 
-```bash
-streamlit run app.py
+```
+raw CSV -> src/feature_engineering.py (fit on train, transform anywhere)
+        -> LightGBM (models/modelo_final.pkl)
+        -> api.py (FastAPI)   app.py (Streamlit + SHAP)
 ```
 
-### 6. Correr con Docker (alternativa a los pasos 4-5 para la API)
+* `src/feature_engineering.py`: missing-value flags per block of anonymous `V*` columns, median
+  imputation, top-N grouping of high-cardinality categories, amount relative to the card's median.
+* `src/costs.py`: the cost function and threshold sweep.
+* `src/evaluate.py`: the evaluation protocol that produces every number above.
+* `src/anomaly_detection.py`: optional Isolation Forest side-signal (weak; see `docs/09`).
+* The API reads the decision threshold from `FRAUD_THRESHOLD`, else `models/threshold.json`, else 0.5.
 
-```bash
-docker build -t fraudshield-api .
-docker run -d -p 8000:8000 --name fraudshield-container fraudshield-api
-```
+## Method notes (what was checked)
 
-## Documentación por etapa
+* **Split:** temporal in all scripts (no shuffling); the tests assert train < val < test in time.
+* **Leakage in feature engineering:** none found; every statistic is computed on train only.
+* **Threshold selection:** the original notebook picked the cost-optimal threshold (0.0058)
+  directly on the test set. That is test-set tuning. It is fixed here: the threshold is picked on
+  validation (0.006) and only then evaluated on test. The result was the same in this case, but
+  the old procedure could not have shown a problem.
+* **Not done:** hyperparameter tuning showed no gain on test and was dropped (see `docs/07`);
+  no calibration, no drift monitoring (designed in `docs/14`, not implemented).
 
-El proyecto se desarrolló en 15 etapas, cada una documentada en detalle en `docs/`:
+## Repository layout
 
-1. [Definición del problema de negocio](docs/01_problem_definition.md)
-2. [Comprensión del dataset](docs/02_dataset_overview.md)
-3. [Análisis exploratorio de datos](docs/03_eda.md)
-4. [Modelo base (baseline)](docs/04_baseline_model.md)
-5. [Feature Engineering](docs/05_feature_engineering.md)
-6. [Comparación de modelos](docs/06_model_comparison.md)
-7. [Optimización de hiperparámetros](docs/07_hyperparameter_tuning.md)
-8. [Explicabilidad (SHAP)](docs/08_explainability.md)
-9. [Detección de anomalías](docs/09_anomaly_detection.md)
-10. [Pipeline reproducible](docs/10_pipeline.md)
-11. [Dashboard](docs/11_dashboard.md)
-12. [API](docs/12_api.md)
-13. [Dockerización](docs/13_docker.md)
-14. [Monitoreo](docs/14_monitoring.md)
+`src/` code, `tests/` pytest suite, `api.py` and `app.py` services, `models/` trained artifacts,
+`results/` generated metrics and figures, `docs/` the 15 stage-by-stage write-ups (Spanish) and
+[`docs/model_card.md`](docs/model_card.md), `notebooks/` exploration.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The IEEE-CIS data belongs to Vesta/Kaggle and has its own terms.
