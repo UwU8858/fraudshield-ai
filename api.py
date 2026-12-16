@@ -8,42 +8,63 @@ Uso: uvicorn api:app --reload
 Documentación interactiva: http://localhost:8000/docs
 """
 
+import json
+import logging
+import os
+import sys
+from contextlib import asynccontextmanager
+from typing import Any, Dict
+
+import joblib
+import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from typing import Dict, Any
-import pandas as pd
-import joblib
-import sys
-import os
 
-import logging
-from datetime import datetime
-
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+os.makedirs(os.path.join(BASE_DIR, 'logs'), exist_ok=True)
 logging.basicConfig(
-    filename='logs/predicciones.log',
+    filename=os.path.join(BASE_DIR, 'logs', 'predicciones.log'),
     level=logging.INFO,
     format='%(asctime)s | %(message)s'
 )
 
-sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
-from feature_engineering import transform_feature_engineering, limpiar_nombre_columna, GRUPOS_V
+sys.path.append(os.path.join(BASE_DIR, 'src'))
+from feature_engineering import GRUPOS_V, limpiar_nombre_columna, transform_feature_engineering  # noqa: E402
 
-app = FastAPI(title="FraudShield AI API", version="1.0")
+modelo = None
+stats = None
+feature_cols = None
+umbral = 0.5
+
+
+def _cargar_umbral():
+    """Threshold: env FRAUD_THRESHOLD > models/threshold.json (chosen on validation) > 0.5."""
+    if os.environ.get('FRAUD_THRESHOLD'):
+        return float(os.environ['FRAUD_THRESHOLD'])
+    ruta = os.path.join(BASE_DIR, 'models', 'threshold.json')
+    if os.path.exists(ruta):
+        with open(ruta) as f:
+            return float(json.load(f)['umbral'])
+    return 0.5
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """Load the model and feature-engineering statistics once at startup."""
+    global modelo, stats, feature_cols, umbral
+    modelo = joblib.load(os.path.join(BASE_DIR, 'models', 'modelo_final.pkl'))
+    stats = joblib.load(os.path.join(BASE_DIR, 'models', 'feature_engineering_stats.pkl'))
+    feature_cols = joblib.load(os.path.join(BASE_DIR, 'models', 'feature_cols.pkl'))
+    umbral = _cargar_umbral()
+    yield
+
+
+app = FastAPI(title="FraudShield AI API", version="1.0", lifespan=lifespan)
 
 
 class TransaccionInput(BaseModel):
     """Datos crudos de una transacción, como campos flexibles clave-valor."""
     datos: Dict[str, Any]
-
-
-@app.on_event("startup")
-def cargar_artefactos():
-    """Carga el modelo y las estadísticas de Feature Engineering UNA SOLA VEZ al iniciar."""
-    global modelo, stats, feature_cols
-    modelo = joblib.load('models/modelo_final.pkl')
-    stats = joblib.load('models/feature_engineering_stats.pkl')
-    feature_cols = joblib.load('models/feature_cols.pkl')
-    print("Modelo y artefactos cargados correctamente.")
 
 
 @app.get("/")
@@ -90,12 +111,13 @@ def predecir(transaccion: TransaccionInput):
         logging.info(
             f"TransactionID={transaccion.datos.get('TransactionID', 'N/A')} | "
             f"probabilidad={round(float(probabilidad), 4)} | "
-            f"prediccion={'fraude' if probabilidad >= 0.5 else 'legitima'}"
+            f"prediccion={'fraude' if probabilidad >= umbral else 'legitima'}"
         )
 
         return {
             "probabilidad_fraude": round(float(probabilidad), 4),
-            "prediccion": "fraude" if probabilidad >= 0.5 else "legitima"
+            "prediccion": "fraude" if probabilidad >= umbral else "legitima",
+            "umbral": umbral
         }
 
     except KeyError as e:

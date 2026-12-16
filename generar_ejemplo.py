@@ -1,8 +1,9 @@
 """
 Genera un ejemplo de transacción cruda (JSON) para probar la API.
 """
-import pandas as pd
 import json
+
+import pandas as pd
 
 train_transaction = pd.read_csv("data/raw/train_transaction.csv")
 train_identity = pd.read_csv("data/raw/train_identity.csv")

@@ -7,16 +7,29 @@ completo de una tarjeta específica (card1).
 Uso: streamlit run app.py
 """
 
-import streamlit as st
-import pandas as pd
+import json
+import os
+
 import joblib
-import shap
 import matplotlib.pyplot as plt
+import pandas as pd
+import shap
+import streamlit as st
 
 st.set_page_config(page_title="FraudShield AI", layout="wide")
 
 st.title("FraudShield AI — Detección de Fraude")
 st.markdown("Sistema de detección de fraude financiero con explicabilidad (SHAP)")
+
+
+def cargar_umbral():
+    if os.path.exists('models/threshold.json'):
+        with open('models/threshold.json') as f:
+            return float(json.load(f)['umbral'])
+    return 0.5
+
+
+UMBRAL = cargar_umbral()
 
 
 def limpiar_nombres(columnas):
@@ -28,7 +41,14 @@ def cargar_modelo_y_datos():
     """Carga el modelo, stats, y datos de test una sola vez (cacheado)."""
     modelo = joblib.load('models/modelo_final.pkl')
     feature_cols = joblib.load('models/feature_cols.pkl')
-    test_encoded = pd.read_parquet('data/processed/test_encoded_final.parquet')
+    ruta_test = 'data/processed/test_encoded_final.parquet'
+    if not os.path.exists(ruta_test):
+        st.error(
+            "Missing `data/processed/test_encoded_final.parquet`. The Kaggle data is not "
+            "redistributed: download it (see README), then run `make train`."
+        )
+        st.stop()
+    test_encoded = pd.read_parquet(ruta_test)
     explainer = shap.TreeExplainer(modelo)
     return modelo, feature_cols, test_encoded, explainer
 
@@ -60,7 +80,7 @@ with col1:
     st.metric("Probabilidad de Fraude", f"{prediccion_proba:.1%}")
 
 with col2:
-    umbral = 0.5
+    umbral = UMBRAL
     es_fraude = prediccion_proba >= umbral
     if es_fraude:
         st.error("⚠️ Transacción registrada como SOSPECHOSA")
@@ -77,7 +97,7 @@ def obtener_categoria_activa(fila, prefijo):
     """Busca cuál columna dummy de un prefijo dado está activa (=True/1) en esta fila."""
     columnas_prefijo = [c for c in fila.columns if c.startswith(prefijo)]
     for col in columnas_prefijo:
-        if fila[col].values[0] == 1 or fila[col].values[0] == True:
+        if bool(fila[col].values[0]):
             return col.replace(prefijo, '').strip('_')
     return "Desconocido"
 
@@ -150,7 +170,7 @@ ax2.bar(range(len(resumen_tarjeta)), resumen_tarjeta['Probabilidad de Fraude (mo
 ax2.set_xlabel("Transacción (orden cronológico)")
 ax2.set_ylabel("Probabilidad de Fraude")
 ax2.set_title(f"Historial de predicciones — Tarjeta {card1_actual}")
-ax2.axhline(y=0.5, color='gray', linestyle='--', label='Umbral 0.5')
+ax2.axhline(y=UMBRAL, color='gray', linestyle='--', label=f'Umbral {UMBRAL:g}')
 ax2.legend()
 st.pyplot(fig2)
 
