@@ -1,0 +1,4 @@
+{
+  "umbral": 0.006,
+  "nota": "Elegido en validacion (ver src/evaluate.py); no se vio el test."
+}

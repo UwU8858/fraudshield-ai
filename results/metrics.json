@@ -1,0 +1,60 @@
+{
+  "n_train": 377945,
+  "n_val": 94487,
+  "n_test": 118108,
+  "fraud_rate_test": 0.034409184813899145,
+  "pr_auc_val": 0.5961381948230627,
+  "pr_auc_test": 0.4791954769951885,
+  "roc_auc_test": 0.8915488722045256,
+  "umbral_elegido_en_validacion": 0.006,
+  "costo_test_umbral_validacion": {
+    "costo_total": 311556.74447000003,
+    "costo_falsos_positivos": 243201.89,
+    "costo_falsos_negativos": 68354.85446999999,
+    "num_falsos_positivos": 70087,
+    "num_falsos_negativos": 139,
+    "umbral": 0.006
+  },
+  "costo_test_umbral_0_5": {
+    "costo_total": 2144326.46282,
+    "costo_falsos_positivos": 1523.3300000000002,
+    "costo_falsos_negativos": 2142803.13282,
+    "num_falsos_positivos": 439,
+    "num_falsos_negativos": 2778,
+    "umbral": 0.5
+  },
+  "umbral_oraculo_test_(con_fuga)": 0.006,
+  "costo_test_umbral_oraculo_(con_fuga)": {
+    "costo_total": 311556.74447000003,
+    "costo_falsos_positivos": 243201.89,
+    "costo_falsos_negativos": 68354.85446999999,
+    "num_falsos_positivos": 70087,
+    "num_falsos_negativos": 139,
+    "umbral": 0.006
+  },
+  "costo_test_sin_modelo": 2689810.4217600003,
+  "costo_test_marcar_todo": 395732.68000000005,
+  "costo_test_por_umbral": {
+    "0.005": 323055.36,
+    "0.010": 376166.19,
+    "0.020": 560272.02,
+    "0.050": 910493.88,
+    "0.100": 1381577.37,
+    "0.200": 1758668.8,
+    "0.300": 1993417.64,
+    "0.500": 2144326.46,
+    "0.700": 2273070.04
+  },
+  "modelo_incluido_(80%_train)": {
+    "n_test": 118108,
+    "pr_auc_test": 0.5229296377935142,
+    "roc_auc_test": 0.9008964221693547,
+    "costo_test_umbral_validacion": {
+      "costo_total": 330085.11804,
+      "costo_falsos_positivos": 247695.54,
+      "costo_falsos_negativos": 82389.57804,
+      "num_falsos_positivos": 71382,
+      "num_falsos_negativos": 133
+    }
+  }
+}

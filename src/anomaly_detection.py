@@ -10,14 +10,11 @@ priorización para el 1% de casos más extremos.
 Uso: python src/anomaly_detection.py
 """
 
-import pandas as pd
-import numpy as np
-import joblib
 import os
+
+import joblib
+import pandas as pd
 from sklearn.ensemble import IsolationForest
-
-from feature_engineering import GRUPOS_V
-
 
 # Variables seleccionadas en la Etapa 9, mediante importancia de SHAP
 # filtrada a numéricas continuas, excluyendo identificadores (ej. card1)

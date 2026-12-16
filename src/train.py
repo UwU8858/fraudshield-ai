@@ -6,16 +6,17 @@ entrenamiento del modelo final → guardado a disco.
 Uso: python src/train.py
 """
 
-import pandas as pd
-import joblib
 import os
+
+import joblib
+import pandas as pd
 from lightgbm import LGBMClassifier
 
 from feature_engineering import (
+    GRUPOS_V,
     fit_feature_engineering,
-    transform_feature_engineering,
     limpiar_nombre_columna,
-    GRUPOS_V
+    transform_feature_engineering,
 )
 
 
@@ -39,8 +40,16 @@ def hacer_split_temporal(df, proporcion_train=0.8):
 
 def aplicar_feature_engineering_completo(train_df, test_df, stats):
     """Aplica transform_feature_engineering + One-Hot Encoding a train y test."""
+    train_encoded, test_encoded = aplicar_fe_multiple(train_df, [test_df], stats)
+    return train_encoded, test_encoded
+
+
+def aplicar_fe_multiple(train_df, otros, stats):
+    """FE + One-Hot: columnas definidas por train; cada df de `otros` se alinea a ellas.
+
+    Devuelve [train_encoded, otro1_encoded, ...].
+    """
     train_fe = transform_feature_engineering(train_df, stats, GRUPOS_V)
-    test_fe = transform_feature_engineering(test_df, stats, GRUPOS_V)
 
     cols_baja_cardinalidad = ['id_12', 'id_15', 'id_16', 'id_23', 'id_27', 'id_28', 'id_29',
                               'id_34', 'id_35', 'id_36', 'id_37', 'id_38', 'DeviceType']
@@ -49,15 +58,15 @@ def aplicar_feature_engineering_completo(train_df, test_df, stats):
     cols_negocio = ['ProductCD', 'card4', 'card6', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9']
     cols_para_encoding = cols_baja_cardinalidad + cols_agrupadas + cols_negocio
 
-    train_encoded = pd.get_dummies(train_fe, columns=cols_para_encoding, dummy_na=True)
-    test_encoded = pd.get_dummies(test_fe, columns=cols_para_encoding, dummy_na=True)
-    test_encoded = test_encoded.reindex(columns=train_encoded.columns, fill_value=0)
-
     cols_a_eliminar = ['P_emaildomain', 'R_emaildomain', 'DeviceInfo', 'id_30', 'id_31', 'id_33']
-    train_encoded = train_encoded.drop(columns=[c for c in cols_a_eliminar if c in train_encoded.columns])
-    test_encoded = test_encoded.drop(columns=[c for c in cols_a_eliminar if c in test_encoded.columns])
 
-    return train_encoded, test_encoded
+    train_encoded = pd.get_dummies(train_fe, columns=cols_para_encoding, dummy_na=True)
+    resultado = [train_encoded]
+    for df in otros:
+        fe = transform_feature_engineering(df, stats, GRUPOS_V)
+        enc = pd.get_dummies(fe, columns=cols_para_encoding, dummy_na=True)
+        resultado.append(enc.reindex(columns=train_encoded.columns, fill_value=0))
+    return [d.drop(columns=[c for c in cols_a_eliminar if c in d.columns]) for d in resultado]
 
 
 def main():
@@ -82,7 +91,6 @@ def main():
     X_train = train_encoded[feature_cols].copy()
     y_train = train_encoded['isFraud']
     X_test = test_encoded[feature_cols].copy()
-    y_test = test_encoded['isFraud']
 
     X_train.columns = [limpiar_nombre_columna(col) for col in X_train.columns]
     X_test.columns = [limpiar_nombre_columna(col) for col in X_test.columns]

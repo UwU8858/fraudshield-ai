@@ -4,8 +4,9 @@ Contiene las funciones fit/transform usadas para procesar el dataset
 de forma reproducible y sin data leakage.
 """
 
-import pandas as pd
 import re
+
+import pandas as pd
 
 
 def encontrar_top_optimo_fit(serie, umbral_ganancia_marginal=0.02, max_n=20, min_cobertura=0.5):
