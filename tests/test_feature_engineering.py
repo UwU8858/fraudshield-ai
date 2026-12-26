@@ -61,3 +61,38 @@ def test_unseen_card_falls_back_to_one():
     test['card1'] = 999
     out = transform_feature_engineering(test, stats, GRUPOS_V)
     assert (out['amt_relative_to_card'] == 1.0).all()
+
+
+def _transform_referencia(df_raw, stats, grupos_v):
+    """The original, column-by-column implementation; kept here as the reference."""
+    df_out = df_raw.copy()
+    for grp_name, cols in grupos_v.items():
+        df_out[f'{grp_name}_is_missing'] = df_out[cols[0]].isnull().astype(int)
+    df_out[stats['v_cols']] = df_out[stats['v_cols']].fillna(stats['medianas_v'])
+    df_out['P_emaildomain_grouped'] = agrupar_transform(df_out['P_emaildomain'], stats['top_p_email'])
+    df_out['R_emaildomain_grouped'] = agrupar_transform(df_out['R_emaildomain'], stats['top_r_email'])
+    for col in ['DeviceInfo', 'id_30', 'id_31', 'id_33']:
+        df_out[f'{col}_grouped'] = agrupar_transform(df_out[col], stats[f'top_{col}'])
+    df_out['amt_relative_to_card'] = df_out['TransactionAmt'] / df_out['card1'].map(stats['mediana_por_tarjeta'])
+    df_out['amt_relative_to_card'] = df_out['amt_relative_to_card'].fillna(1.0)
+    return df_out
+
+
+def test_vectorized_transform_equals_the_reference_implementation():
+    import warnings
+    train, test = _toy_df(seed=3), _toy_df(seed=4)
+    rng = np.random.default_rng(5)
+    v_cols = [c for c in test.columns if c.startswith('V')]
+    test[v_cols] = test[v_cols].mask(rng.random((len(test), len(v_cols))) < 0.3)
+    test.loc[3, 'card1'] = 777                      # unseen card
+    stats = fit_feature_engineering(train, GRUPOS_V)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', pd.errors.PerformanceWarning)
+        esperado = _transform_referencia(test, stats, GRUPOS_V)
+    pd.testing.assert_frame_equal(transform_feature_engineering(test, stats, GRUPOS_V), esperado)
+
+
+def test_top_optimo_of_an_all_null_column_is_empty():
+    assert encontrar_top_optimo_fit(pd.Series([None], dtype=object)) == []
+    assert encontrar_top_optimo_fit(pd.Series([], dtype=object)) == []
+    assert agrupar_transform(pd.Series([None, 'a'], dtype=object), []).tolist() == ['sin_dato', 'otros']

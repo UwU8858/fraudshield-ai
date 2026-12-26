@@ -15,6 +15,8 @@ def encontrar_top_optimo_fit(serie, umbral_ganancia_marginal=0.02, max_n=20, min
     y devuelve la lista de categorías top a usar, sin transformar nada.
     """
     total_no_nulos = serie.notna().sum()
+    if total_no_nulos == 0:
+        return []          # an all-null column has no categories to keep
     conteos = serie.value_counts()
     cobertura_acumulada = (conteos.cumsum() / total_no_nulos)
 
@@ -76,24 +78,80 @@ def transform_feature_engineering(df_raw, stats, grupos_v):
     """
     FASE TRANSFORM: aplica todas las transformaciones de Feature Engineering
     a un DataFrame crudo, usando estadísticas ya calculadas.
+
+    Devuelve un DataFrame nuevo (no modifica `df_raw`) con las columnas originales
+    en su orden y, al final, las columnas nuevas.
     """
-    df_out = df_raw.copy()
+    v_cols = stats['v_cols']
+    nuevas = {}
 
+    # Missing flags come from the raw values, before imputation.
     for grp_name, cols in grupos_v.items():
-        df_out[f'{grp_name}_is_missing'] = df_out[cols[0]].isnull().astype(int)
+        nuevas[f'{grp_name}_is_missing'] = df_raw[cols[0]].isnull().astype(int)
 
-    df_out[stats['v_cols']] = df_out[stats['v_cols']].fillna(stats['medianas_v'])
+    # Median imputation of the V block in one vectorized step. Assigning 339 columns
+    # one by one is very slow on a single row, which is what the API sends.
+    bloque_v = df_raw[v_cols]
+    bloque_v = bloque_v.where(bloque_v.notna(), stats['medianas_v'], axis=1)
 
-    df_out['P_emaildomain_grouped'] = agrupar_transform(df_out['P_emaildomain'], stats['top_p_email'])
-    df_out['R_emaildomain_grouped'] = agrupar_transform(df_out['R_emaildomain'], stats['top_r_email'])
+    nuevas['P_emaildomain_grouped'] = agrupar_transform(df_raw['P_emaildomain'], stats['top_p_email'])
+    nuevas['R_emaildomain_grouped'] = agrupar_transform(df_raw['R_emaildomain'], stats['top_r_email'])
 
     for col in ['DeviceInfo', 'id_30', 'id_31', 'id_33']:
-        df_out[f'{col}_grouped'] = agrupar_transform(df_out[col], stats[f'top_{col}'])
+        nuevas[f'{col}_grouped'] = agrupar_transform(df_raw[col], stats[f'top_{col}'])
 
-    df_out['amt_relative_to_card'] = df_out['TransactionAmt'] / df_out['card1'].map(stats['mediana_por_tarjeta'])
-    df_out['amt_relative_to_card'] = df_out['amt_relative_to_card'].fillna(1.0)
+    relativo = df_raw['TransactionAmt'] / df_raw['card1'].map(stats['mediana_por_tarjeta'])
+    nuevas['amt_relative_to_card'] = relativo.fillna(1.0)
 
-    return df_out
+    df_out = pd.concat(
+        [df_raw.drop(columns=v_cols), bloque_v, pd.DataFrame(nuevas, index=df_raw.index)], axis=1)
+    return df_out[list(df_raw.columns) + list(nuevas)]
+
+
+# One-hot encoded columns, in the order used at training time (it defines the column order
+# of the encoded frame), and the raw columns replaced by their grouped version.
+COLS_ONE_HOT = [
+    'id_12', 'id_15', 'id_16', 'id_23', 'id_27', 'id_28', 'id_29', 'id_34', 'id_35', 'id_36',
+    'id_37', 'id_38', 'DeviceType',
+    'P_emaildomain_grouped', 'R_emaildomain_grouped', 'DeviceInfo_grouped', 'id_30_grouped',
+    'id_31_grouped', 'id_33_grouped',
+    'ProductCD', 'card4', 'card6', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9',
+]
+COLS_REEMPLAZADAS = ['P_emaildomain', 'R_emaildomain', 'DeviceInfo', 'id_30', 'id_31', 'id_33']
+
+
+def hora_del_dia(transaction_dt):
+    """Hour 0-23 from TransactionDT (seconds from an undisclosed reference date)."""
+    return (transaction_dt // 3600) % 24
+
+
+def codificar(df_fe):
+    """One-hot encode the categorical columns; a missing value gets its own `<col>_nan` column."""
+    return pd.get_dummies(df_fe, columns=COLS_ONE_HOT, dummy_na=True)
+
+
+def es_columna_dummy(col):
+    return any(col.startswith(f'{base}_') for base in COLS_ONE_HOT)
+
+
+def transformar_para_modelo(df_raw, stats, feature_cols):
+    """Serving path: raw rows -> the exact feature matrix the model was trained on.
+
+    Only one-hot columns may be absent after encoding (the category is simply not
+    active in these rows) and those are filled with 0. A raw or derived feature that
+    is absent is an error: filling it with 0 would silently change the prediction.
+    """
+    df = df_raw.copy()
+    df['hour_of_day'] = hora_del_dia(df['TransactionDT'])
+    codificado = codificar(transform_feature_engineering(df, stats, GRUPOS_V))
+
+    faltantes = [c for c in feature_cols if c not in codificado.columns and not es_columna_dummy(c)]
+    if faltantes:
+        raise KeyError(f"Faltan columnas que el modelo necesita: {faltantes[:10]}")
+
+    X = codificado.reindex(columns=feature_cols, fill_value=0)
+    X.columns = [limpiar_nombre_columna(c) for c in X.columns]
+    return X
 
 
 GRUPOS_V = {

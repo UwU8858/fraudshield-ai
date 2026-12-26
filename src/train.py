@@ -13,8 +13,11 @@ import pandas as pd
 from lightgbm import LGBMClassifier
 
 from feature_engineering import (
+    COLS_REEMPLAZADAS,
     GRUPOS_V,
+    codificar,
     fit_feature_engineering,
+    hora_del_dia,
     limpiar_nombre_columna,
     transform_feature_engineering,
 )
@@ -25,7 +28,7 @@ def cargar_y_unir_datos(ruta_transaction, ruta_identity):
     train_transaction = pd.read_csv(ruta_transaction)
     train_identity = pd.read_csv(ruta_identity)
     df = train_transaction.merge(train_identity, on='TransactionID', how='left')
-    df['hour_of_day'] = (df['TransactionDT'] // 3600) % 24
+    df['hour_of_day'] = hora_del_dia(df['TransactionDT'])
     return df
 
 
@@ -49,24 +52,12 @@ def aplicar_fe_multiple(train_df, otros, stats):
 
     Devuelve [train_encoded, otro1_encoded, ...].
     """
-    train_fe = transform_feature_engineering(train_df, stats, GRUPOS_V)
-
-    cols_baja_cardinalidad = ['id_12', 'id_15', 'id_16', 'id_23', 'id_27', 'id_28', 'id_29',
-                              'id_34', 'id_35', 'id_36', 'id_37', 'id_38', 'DeviceType']
-    cols_agrupadas = ['P_emaildomain_grouped', 'R_emaildomain_grouped', 'DeviceInfo_grouped',
-                       'id_30_grouped', 'id_31_grouped', 'id_33_grouped']
-    cols_negocio = ['ProductCD', 'card4', 'card6', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9']
-    cols_para_encoding = cols_baja_cardinalidad + cols_agrupadas + cols_negocio
-
-    cols_a_eliminar = ['P_emaildomain', 'R_emaildomain', 'DeviceInfo', 'id_30', 'id_31', 'id_33']
-
-    train_encoded = pd.get_dummies(train_fe, columns=cols_para_encoding, dummy_na=True)
+    train_encoded = codificar(transform_feature_engineering(train_df, stats, GRUPOS_V))
     resultado = [train_encoded]
     for df in otros:
-        fe = transform_feature_engineering(df, stats, GRUPOS_V)
-        enc = pd.get_dummies(fe, columns=cols_para_encoding, dummy_na=True)
+        enc = codificar(transform_feature_engineering(df, stats, GRUPOS_V))
         resultado.append(enc.reindex(columns=train_encoded.columns, fill_value=0))
-    return [d.drop(columns=[c for c in cols_a_eliminar if c in d.columns]) for d in resultado]
+    return [d.drop(columns=[c for c in COLS_REEMPLAZADAS if c in d.columns]) for d in resultado]
 
 
 def main():
