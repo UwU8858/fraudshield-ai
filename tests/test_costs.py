@@ -27,3 +27,18 @@ def test_best_threshold_is_minimum():
     m = np.array([10, 10, 10, 500, 500])
     filas = barrer_umbrales(y, p, m, [0.05, 0.5, 0.8, 0.95])
     assert mejor_umbral(filas)['umbral'] == 0.5
+
+
+def test_detected_fraud_is_free_unless_its_review_is_charged():
+    """Published assumption: reviewing a detected fraud costs nothing and always stops it."""
+    assert calcular_costo_total([1], [1], [100])['costo_total'] == 0
+    r = calcular_costo_total([1, 1, 0], [1, 0, 1], [100, 10, 5], costo_revision_vp=3.47)
+    assert r['costo_revision_fraudes_detectados'] == pytest.approx(3.47)
+    assert r['costo_total'] == pytest.approx(3.47 + 3.47 + 10 * 4.41)
+
+
+def test_flag_everything_and_approve_everything():
+    y = np.array([0, 0, 1])
+    m = np.array([10.0, 20.0, 100.0])
+    assert calcular_costo_total(y, np.ones(3), m)['costo_total'] == pytest.approx(2 * 3.47)
+    assert calcular_costo_total(y, np.zeros(3), m)['costo_total'] == pytest.approx(441.0)
