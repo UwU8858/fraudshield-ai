@@ -5,16 +5,20 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+# Only what the API needs (no matplotlib, streamlit or test tools).
+COPY requirements-api.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements-api.txt
 
 COPY api.py .
 COPY src/ ./src/
 COPY models/ ./models/
 
-# Creamos la carpeta de logs, requerida por el logging de la API
-RUN mkdir -p logs
+# Run as an unprivileged user; the only thing it writes is the prediction log.
+RUN useradd --system --no-create-home --uid 10001 fraudshield \
+    && mkdir -p logs \
+    && chown fraudshield logs
+USER fraudshield
 
 EXPOSE 8000
 
