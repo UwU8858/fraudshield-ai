@@ -1,5 +1,7 @@
 # Comparación de Modelos — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. **La comparación de esta tabla se hizo sobre el último 20% del periodo, el mismo conjunto que hoy se reporta como test.** Elegir el modelo ahí significa que las métricas finales de test no son una estimación intocada; el [README](../README.md) lo declara. El PR-AUC de LightGBM aparece con varios valores en el proyecto: 0.514 aquí (corrida de notebook de esta etapa, entrenando con el 80%, que ningún script reproduce), 0.480 en la Etapa 7 (entrenando con el 64%), 0.479 con el protocolo de `src/evaluate.py` y 0.523 para el modelo incluido en `models/` (80%, `src/train.py`).
+
 ## Objetivo
 
 Comparar empíricamente XGBoost, LightGBM y CatBoost (configuración base,

@@ -1,5 +1,7 @@
 # Dockerización — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. El `Dockerfile` y la lista de dependencias de abajo están actualizados a los vigentes.
+
 ## Objetivo
 
 Empaquetar la API en un contenedor Docker, para que pueda ejecutarse de
@@ -27,13 +29,18 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements-api.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements-api.txt
 
 COPY api.py .
 COPY src/ ./src/
 COPY models/ ./models/
+
+RUN useradd --system --no-create-home --uid 10001 fraudshield \
+    && mkdir -p logs \
+    && chown fraudshield logs
+USER fraudshield
 
 EXPOSE 8000
 
@@ -41,15 +48,19 @@ CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
 Se usa `python:3.11-slim` como imagen base (misma versión de Python que el
-proyecto), copiando primero `requirements.txt` e instalando dependencias
+proyecto), copiando primero `requirements-api.txt` e instalando dependencias
 antes que el resto del código — aprovecha el cacheo de capas de Docker:
 si solo cambia el código pero no las dependencias, no se reinstala nada.
 
-## `requirements.txt` específico para producción
+El contenedor corre con un usuario sin privilegios (`fraudshield`), que
+solo puede escribir en `logs/`.
+
+## `requirements-api.txt`: solo lo que la API necesita
 
 Se construyó una lista de dependencias mínima y específica para lo que la
-API realmente necesita (`fastapi`, `uvicorn`, `pandas`, `lightgbm`,
-`joblib`, `pydantic`, `pyarrow`, `scikit-learn`), en vez de usar
+API realmente necesita (`fastapi`, `uvicorn`, `starlette`, `pandas`,
+`numpy`, `lightgbm`, `joblib`, `pydantic`, `pyarrow`, `scikit-learn`), con
+versiones fijadas, en vez de usar
 `pip freeze` completo del entorno de desarrollo — evita incluir
 dependencias de exploración (`matplotlib`, `jupyter`, `xgboost`,
 `catboost`, `shap`, `streamlit`) que la API no usa, manteniendo la imagen
@@ -82,8 +93,10 @@ Tras construir la imagen (`docker build -t fraudshield-api .`) y correr el
 contenedor (`docker run -d -p 8000:8000 --name fraudshield-container
 fraudshield-api`), se confirmó que la API responde de forma idéntica a la
 ejecución directa con `uvicorn` fuera de Docker: mismo resultado exacto
-(`probabilidad_fraude: 0.0118`, `"legitima"`) para la misma transacción de
-prueba, confirmando el empaquetado exitoso.
+para la misma transacción de prueba, confirmando el empaquetado exitoso.
+(Esa verificación se hizo con la primera versión de la imagen. El
+`Dockerfile` vigente, con usuario sin privilegios y `requirements-api.txt`,
+se muestra arriba.)
 
 ## Próximo paso
 

@@ -1,5 +1,7 @@
 # Optimización de Hiperparámetros — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. Corrección importante: el texto original decía que `test` había permanecido intocado; no fue así, porque las rondas se compararon contra `test` y con eso se decidió. Las dos frases afectadas están corregidas abajo. La tabla conserva las cifras originales del notebook; en la ronda v2 la diferencia anotada contra el default (~0.000) no coincide con los valores de la propia tabla (0.506 contra 0.480) y no se pudo reconstruir.
+
 ## Objetivo
 
 Determinar si ajustar los hiperparámetros de LightGBM (el modelo elegido en
@@ -12,8 +14,10 @@ Para evitar usar el conjunto de `test` durante la búsqueda de
 hiperparámetros (lo cual invalidaría su rol como evaluación final
 honesta), se creó un split adicional **dentro** de `train`, respetando el
 orden temporal (80/20): `train_final` (para entrenar) y `validation` (para
-comparar combinaciones de hiperparámetros). `test` permaneció intocado
-hasta la evaluación final.
+comparar combinaciones de hiperparámetros). La búsqueda en sí no usó
+`test`; pero, como se ve más abajo, cada ronda sí se comparó después contra
+`test` y la decisión final se tomó con ese resultado, así que `test` no
+quedó intocado.
 
 **Refactorización del Feature Engineering (fit/transform):** para generar
 `train_final`/`validation` sin data leakage, se dividió el pipeline de la
@@ -82,11 +86,16 @@ selección de hiperparámetros se ajustó a particularidades específicas del
 periodo temporal de `validation`, sin que esa ventaja generalizara a datos
 genuinamente nuevos (`test`).
 
-**Esto valida, con evidencia directa, la importancia metodológica de nunca
-tomar decisiones de modelo basándose únicamente en `validation`, y de
-reservar `test` como evaluación final intocada** — si se hubiera reportado
-el resultado de `validation` como métrica final, se habría comunicado una
-mejora ilusoria de hasta +5.7% relativo que no existe en la práctica.
+Si se hubiera reportado el resultado de `validation` como métrica final, se
+habría comunicado una mejora de hasta +5.7% relativo que no se sostiene en
+otro periodo.
+
+**Límite de esta conclusión:** descartar el ajuste porque no mejoró en
+`test` es, en sí, una decisión tomada mirando `test`. Lo correcto habría
+sido confirmarlo en un segundo periodo de validación y dejar `test` para el
+final. El tamaño del efecto no se midió; las métricas de test del proyecto
+ya no son una estimación completamente independiente, y así se declara en
+el README.
 
 ## Decisión final
 

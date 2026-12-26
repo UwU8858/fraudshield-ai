@@ -1,5 +1,7 @@
 # Detección de Anomalías — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. El detector de anomalías quedó como **experimento aparte**: ni la API ni el dashboard lo usan y no participa en la decisión. `make anomalies` lo regenera (el archivo, de 93 MB, no está en git).
+
 ## Objetivo
 
 Explorar un enfoque complementario al modelo supervisado (LightGBM): usar
@@ -39,8 +41,8 @@ detector.
    algoritmo).
 
 **Auditoría de identificadores:** se verificó la cardinalidad de cada
-variable candidata antes de aceptarla. `card1` (11,945 valores únicos,
-funcionalmente un identificador de tarjeta sin magnitud real) se excluyó a
+variable candidata antes de aceptarla. `card1` (11,945 valores únicos;
+es un código anonimizado de un grupo de tarjetas, sin magnitud real) se excluyó a
 pesar de su alta importancia en SHAP — el mismo problema conceptual de
 Label Encoding en variables nominales, aplicado a un contexto distinto:
 "tipo numérico" no equivale a "magnitud significativa". Se estableció un

@@ -15,9 +15,10 @@ legítimos.
 
 ## Arquitectura conceptual: detección en cascada
 
-Los sistemas de detección de fraude en producción (Stripe Radar, PayPal,
-procesadores de tarjetas) no dependen de un único modelo. Utilizan un
-pipeline de dos etapas:
+Un diseño habitual en sistemas de detección de fraude es no depender de un
+único modelo, sino de un pipeline en cascada de dos etapas. Es un esquema
+conceptual común en la literatura del área; este proyecto no afirma que un
+proveedor concreto funcione exactamente así:
 
 1. **Etapa 1 — Filtro rápido (tiempo real, milisegundos).**
    Reglas de negocio + modelo ligero que aprueba la mayoría de las

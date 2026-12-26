@@ -1,63 +1,85 @@
 # API (FastAPI) — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. Las secciones de diseño y estructura están actualizadas a la API vigente (versión 2.0); el contrato cambió respecto a la primera versión (`prediccion: fraude/legitima` pasó a `decision: revisar/aprobar`).
+
 ## Objetivo
 
 Exponer el modelo entrenado como un servicio HTTP programático, permitiendo
 que otros sistemas (no solo humanos vía dashboard) consulten una predicción
 de fraude, coherente con la arquitectura en cascada definida en la Etapa 1.
 
-## Decisión de diseño: entrada flexible con datos crudos
+## Decisión de diseño: entrada con datos crudos y esquema validado
 
-Se decidió que la API reciba los **datos crudos** de una transacción (los
-campos originales del dataset, antes de Feature Engineering) en vez de
-requerir que el consumidor externo ya mande el vector de ~550 columnas
-procesadas — mucho más realista para un sistema externo real. El esquema
-de entrada usa un diccionario flexible (`Dict[str, Any]` vía Pydantic) en
-vez de listar explícitamente cada uno de los ~400 campos originales,
-priorizando velocidad de desarrollo para este proyecto de portafolio;
-se documenta como mejora futura definir un esquema estricto y
-completamente tipado.
+La API recibe los **datos crudos** de una transacción (los campos
+originales del dataset, antes de Feature Engineering) en vez de requerir
+que el consumidor mande el vector de 581 columnas procesadas — mucho más
+realista para un sistema externo.
+
+La primera versión aceptaba un diccionario libre sin validar. Eso tenía
+tres problemas, corregidos en la versión vigente (`src/esquema.py`):
+
+- **Un campo omitido se rellenaba con 0** y cambiaba la probabilidad sin
+  avisar (en entrenamiento, un dato ausente es NaN, no 0). Ahora un campo
+  que no se envía equivale exactamente a enviarlo como `null`, y la
+  respuesta lista los `campos_omitidos`.
+- **Tipos erróneos y valores imposibles** (monto negativo, texto en un
+  campo numérico, infinito) daban un error 500 con texto interno o, peor,
+  una predicción. Ahora dan 422 con la lista de campos inválidos.
+- **Claves desconocidas** se procesaban una por una y una petición pequeña
+  podía ocupar la CPU decenas de segundos. Ahora se descartan antes de
+  cualquier trabajo; además hay un límite de tamaño del cuerpo (413) y de
+  peticiones por minuto y cliente (429).
+
+Solo cuatro campos son obligatorios, porque nunca son nulos en los datos de
+entrenamiento: `TransactionDT`, `TransactionAmt`, `ProductCD` y `card1`.
+`GET /esquema` devuelve la lista completa (433 campos).
 
 ## Estructura (`api.py`, raíz del proyecto)
 
-- **Carga de artefactos en el evento `startup`:** el modelo, las
-  estadísticas de Feature Engineering (`stats`) y la lista de columnas
-  finales se cargan **una sola vez** al iniciar el servidor, no en cada
-  solicitud — mismo principio que `@st.cache_resource` en el dashboard
-  (Etapa 11).
-- **Endpoint `POST /predecir`:** reutiliza directamente
-  `transform_feature_engineering` de `src/feature_engineering.py` (Etapa
-  10) para aplicar el mismo pipeline de transformación usado en
-  entrenamiento, seguido de One-Hot Encoding y alineación de columnas
-  (`reindex`) contra `feature_cols.pkl`.
-- **Manejo de errores explícito:** `KeyError` (campo faltante) devuelve
-  HTTP 400 con detalle; cualquier otro error, HTTP 500.
-- **Documentación automática:** disponible en `/docs` (Swagger UI),
-  generada por FastAPI sin código adicional.
+- **Carga de artefactos al arrancar (`lifespan`):** el modelo, las
+  estadísticas de Feature Engineering (`stats`), la lista de columnas
+  finales y el umbral se cargan **una sola vez** al iniciar el servidor, no
+  en cada solicitud. Un umbral inválido (`FRAUD_THRESHOLD` o
+  `models/threshold.json` fuera de 0 a 1) impide el arranque con un mensaje
+  claro.
+- **Endpoint `POST /predecir`:** valida la transacción y llama a
+  `transformar_para_modelo` de `src/feature_engineering.py`, que aplica el
+  mismo pipeline usado en entrenamiento (Feature Engineering, One-Hot
+  Encoding y alineación de columnas contra `feature_cols.pkl`). Una prueba
+  (`tests/test_paridad.py`) comprueba que la API reproduce, fila por fila,
+  las predicciones del pipeline por lotes.
+- **Respuesta:** `probabilidad_fraude`, `decision` (`revisar` o `aprobar`),
+  `umbral`, `campos_omitidos`, `campos_ignorados` y una `nota`. Se dice
+  «revisar» y no «fraude» porque el umbral de costo es muy bajo (0.6%): una
+  transacción con 3% de probabilidad se envía a revisión manual, lo que no
+  es un veredicto de fraude.
+- **Errores:** 422 (campos inválidos, con su nombre), 413 (cuerpo
+  demasiado grande), 429 (demasiadas peticiones) y 500 genérico para lo
+  inesperado; el detalle técnico va al log, no a la respuesta.
+- **Registro:** una línea por predicción en `logs/predicciones.log`, con
+  rotación. `TransactionID` debe ser un entero, de modo que no se pueden
+  inyectar líneas falsas.
+- **Documentación automática:** `/docs` (Swagger UI), con el aviso de que
+  es una demo sin autenticación a la que no deben enviarse datos reales.
 
-## Incidencia técnica: `pd.to_numeric(errors='ignore')` removido en pandas 3.0
+## Incidencia técnica de la primera versión: `pd.to_numeric(errors='ignore')`
 
 Al recibir datos vía JSON, los valores nulos llegan como `None` de Python
-(no como `NaN` de pandas), lo que hace que pandas infiera esas columnas
-como tipo `object` en vez de numérico — LightGBM rechaza columnas
-`object`. La solución estándar (`pd.to_numeric(col, errors='ignore')`,
-para convertir solo lo convertible sin romper columnas de texto genuino)
-ya no existe en pandas 3.0.3 (el parámetro fue removido). Se reemplazó con
-`errors='coerce'` combinado con una verificación manual: solo se aplica la
-conversión si al menos un valor de la columna sí pudo convertirse a
-número, preservando intactas las columnas genuinamente categóricas
-(`ProductCD`, `card4`, etc.).
+(no como `NaN` de pandas), y pandas infiere esas columnas como tipo
+`object` — LightGBM las rechaza. La primera versión lo resolvía
+convirtiendo columna por columna con `errors='coerce'` (el parámetro
+`errors='ignore'` se eliminó en pandas 3.0). La versión vigente ya no
+necesita ese truco: el esquema dice qué campos son numéricos y cuáles son
+texto, y la fila se construye directamente con el tipo correcto.
 
 ## Verificación de extremo a extremo
 
-Se generó una transacción de prueba a partir de una fila real de
-`train_transaction.csv` + `train_identity.csv` (sin la etiqueta `isFraud`,
-que no debe enviarse a la API), convertida a JSON. La API respondió
-correctamente con una predicción coherente
-(`probabilidad_fraude: 0.0118`, `"legitima"`), confirmando que el pipeline
-completo (recepción de datos crudos → Feature Engineering → One-Hot
-Encoding → predicción) funciona de extremo a extremo fuera del entorno de
-notebook.
+En la primera versión se probó con una fila real del dataset. Hoy el
+repositorio incluye un ejemplo **sintético** (`ejemplo_transaccion.json`,
+generado por `generar_ejemplo.py` con valores inventados), porque las
+reglas del concurso no permiten redistribuir los datos. Con el modelo
+incluido, la API responde `probabilidad_fraude: 0.0298` y
+`decision: "revisar"` para ese ejemplo.
 
 ## Próximo paso
 

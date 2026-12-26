@@ -1,5 +1,7 @@
 # Explicabilidad del Modelo (SHAP) — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. Las variables basadas en `card1` describen un grupo anónimo de tarjetas, no una tarjeta concreta (ver la nota de la Etapa 5).
+
 ## Objetivo
 
 Entender no solo que el modelo (LightGBM, configuración default) funciona,

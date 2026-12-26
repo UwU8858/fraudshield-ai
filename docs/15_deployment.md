@@ -1,5 +1,7 @@
 # Despliegue — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. Ver «Avisos sobre la demo pública» al final.
+
 ## Objetivo
 
 Llevar la API a un entorno accesible públicamente, más allá de `localhost`,
@@ -31,7 +33,7 @@ Feature Engineering, documentación).
 - Al agregar el README después del commit inicial, un conflicto de
   historiales divergentes (`fatal: Need to specify how to reconcile
   divergent branches`) se resolvió configurando la estrategia de merge
-  explícitamente (`git config pull.rebase false`) y hacendo
+  explícitamente (`git config pull.rebase false`) y haciendo
   `git pull --allow-unrelated-histories`.
 
 ## Plataforma de despliegue: Render
@@ -58,6 +60,17 @@ Tras el despliegue exitoso, se confirmó que la API responde correctamente
 desde la URL pública (`https://fraudshield-ai-h0va.onrender.com`), tanto
 en el endpoint raíz como en `/predecir`, con el mismo comportamiento
 verificado localmente y en Docker en las etapas anteriores.
+
+## Avisos sobre la demo pública
+
+- Es una demo de portafolio, **sin autenticación**. No debe recibir datos
+  reales ni datos personales; para probarla existe el ejemplo sintético
+  `ejemplo_transaccion.json`. El mismo aviso aparece en `/docs`.
+- La API limita el tamaño del cuerpo y las peticiones por minuto y cliente,
+  y valida cada campo, pero eso no la convierte en un servicio de
+  producción.
+- La URL de arriba es la del despliegue de esta etapa; en el plan gratuito
+  el servicio puede estar dormido o ya no existir.
 
 ## Cierre del proyecto
 

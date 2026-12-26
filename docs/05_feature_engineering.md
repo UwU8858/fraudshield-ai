@@ -1,5 +1,7 @@
 # Feature Engineering — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. Dos correcciones posteriores están marcadas en el texto: `card1` no identifica una tarjeta (es un atributo anonimizado que comparten muchas) y el número de columnas cambió después de esta etapa. Además, los 15 bloques de columnas `V` se definieron con los patrones de nulidad de las 590,540 filas, incluido el periodo de test (sin usar la etiqueta).
+
 ## Objetivo
 
 Transformar el dataset crudo (post-EDA) en un conjunto de variables listo
@@ -51,7 +53,8 @@ agruparon en categorías manejables mediante análisis de cobertura marginal:
   presente.
 
 En ambos casos, los nulos se etiquetaron como categoría propia
-(`sin_dominio`), separada de `otros` (dominios poco frecuentes pero
+(`sin_dato` en el código actual; en esta etapa se llamaba `sin_dominio`),
+separada de `otros` (dominios poco frecuentes pero
 existentes) — para no perder la posible señal MNAR de ausencia de email.
 
 ## 4. One-Hot Encoding
@@ -63,23 +66,28 @@ valor) y "valor negativo explícito" (ej. M1 = 'F'), que de otra forma
 quedarían representados igual (todo ceros).
 
 Se verificó alineación de columnas entre train y test con
-`reindex(columns=train.columns, fill_value=0)`. Resultado final: 483
-columnas en ambos conjuntos.
+`reindex(columns=train.columns, fill_value=0)`. Resultado de esta etapa: 483
+columnas en ambos conjuntos. El modelo final usa 581 variables, porque en la
+Etapa 6 se codificaron además las columnas categóricas de identidad.
 
-## 5. Feature derivada: monto relativo por tarjeta
+## 5. Feature derivada: monto relativo a su grupo `card1`
 
 ```
-amt_relative_to_card = TransactionAmt / mediana histórica de TransactionAmt para esa card1
+amt_relative_to_card = TransactionAmt / mediana de TransactionAmt en train para ese valor de card1
 ```
 
-La mediana histórica se calculó agrupando por `card1` (identificador de
-tarjeta específico, no la marca `card4`) **solo con datos de train**.
-Un valor de 1.0 indica un monto típico para esa tarjeta; valores mucho
-mayores o menores a 1.0 indican montos atípicos respecto al historial de
-esa tarjeta específica.
+La mediana se calculó agrupando por `card1` **solo con datos de train**.
+`card1` es un atributo anonimizado de la tarjeta, no un número de tarjeta:
+muchas tarjetas distintas comparten el mismo valor (en test, un solo valor
+reúne más de 3,000 transacciones y cientos de valores mezclan redes o tipos
+de tarjeta). Por eso la variable mide si el monto es típico para ese
+**grupo** de tarjetas, no para una tarjeta concreta: 1.0 es un monto típico
+del grupo y valores muy distintos de 1.0 son montos atípicos dentro de él.
+El nombre `amt_relative_to_card` se conserva por compatibilidad con el
+modelo entrenado.
 
-**Manejo de tarjetas nuevas en test:** debido al split temporal, 1,293
-transacciones de test corresponden a tarjetas (`card1`) sin historial en
+**Manejo de grupos nuevos en test:** debido al split temporal, 1,293
+transacciones de test tienen un valor de `card1` que no aparece en
 train. Se imputaron con el valor neutral **1.0** ("monto típico"), en lugar
 de dejar `NaN` o usar la media general, por no tener evidencia para asumir
 un sesgo hacia arriba o abajo en esos casos.

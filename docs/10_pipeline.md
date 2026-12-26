@@ -1,5 +1,7 @@
 # Pipeline Reproducible — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. Después se añadieron `src/evaluate.py` (protocolo train/validación/test), `src/costs.py`, `src/esquema.py`, `src/umbral.py` y `src/tablero.py`; la lista vigente está en el [README](../README.md).
+
 ## Objetivo
 
 Consolidar el trabajo disperso en notebooks (carga de datos, Feature
@@ -14,7 +16,7 @@ src/
 ├── __init__.py
 ├── feature_engineering.py   # funciones fit/transform reutilizables
 ├── train.py                  # pipeline del modelo principal (LightGBM)
-└── anomaly_detection.py      # capa complementaria (Isolation Forest)
+└── anomaly_detection.py      # experimento aparte (Isolation Forest)
 ```
 
 ## `feature_engineering.py`

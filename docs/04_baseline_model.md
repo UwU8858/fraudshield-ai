@@ -1,5 +1,7 @@
 # Modelo Base (Baseline) — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. Las métricas de esta etapa se calcularon sobre el último 20% del periodo, el mismo que después se reporta como test. Las cifras vigentes del modelo final están en el [README](../README.md) y en `results/metrics.json`.
+
 ## Objetivo
 
 Establecer una línea base de desempeño simple e interpretable, contra la

@@ -1,5 +1,7 @@
 # Comprensión del Dataset — FraudShield AI
 
+> **Nota de revisión (diciembre de 2026).** Este documento es la bitácora de la etapa tal como se escribió. El dataset es público y está anonimizado; no se redistribuye en este repositorio (las reglas del concurso no lo permiten).
+
 ## Fuente
 
 **IEEE-CIS Fraud Detection** (competencia de Kaggle, datos reales de transacciones
