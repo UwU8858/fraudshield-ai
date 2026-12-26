@@ -1,7 +1,7 @@
 PY ?= python
-.PHONY: install install-dev data train anomalies evaluate api dashboard test lint docker
+.PHONY: install install-dev train anomalies evaluate api dashboard test coverage lint docker
 
-install:            ## runtime deps
+install:            ## API + training deps (the Docker image uses requirements-api.txt only)
 	$(PY) -m pip install -r requirements.txt
 
 install-dev:        ## runtime + tests + lint + dashboard
@@ -22,8 +22,11 @@ api:                ## http://localhost:8000/docs  (uses the model shipped in mo
 dashboard:          ## needs data/processed/ (run `make train` first)
 	$(PY) -m streamlit run app.py
 
-test:
+test:               ## whole suite on synthetic data (no Kaggle data needed), about a minute
 	$(PY) -m pytest -q
+
+coverage:           ## same, with the coverage report and the minimum enforced in CI
+	$(PY) -m pytest -q --cov --cov-report=term-missing
 
 lint:
 	$(PY) -m ruff check .

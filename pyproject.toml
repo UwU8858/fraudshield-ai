@@ -1,6 +1,19 @@
 [tool.pytest.ini_options]
 pythonpath = [".", "src"]
 testpaths = ["tests"]
+filterwarnings = [
+    # a fragmented frame in the feature pipeline is a regression, not noise
+    "error::pandas.errors.PerformanceWarning",
+    "ignore:LightGBM binary classifier with TreeExplainer:UserWarning",
+    "ignore::PendingDeprecationWarning:shap",
+]
+
+[tool.coverage.run]
+source = ["api", "app", "src"]
+omit = ["src/anomaly_detection.py"]   # optional experiment; needs data/processed to run
+
+[tool.coverage.report]
+fail_under = 75
 
 [tool.ruff]
 line-length = 110
