@@ -57,12 +57,13 @@ def test_every_shipped_feature_has_a_description():
 
 def test_group_summary_is_chronological_and_uses_the_threshold():
     tx = pd.DataFrame({'TransactionID': [3, 1, 2], 'TransactionDT': [30, 10, 20],
-                       'TransactionAmt': [5.0, 6.0, 7.0], 'isFraud': [1, 0, 0]})
+                       'TransactionAmt': [5.0, 6.0, 33.261], 'isFraud': [1, 0, 0]})
     r = resumen_grupo(tx, [0.5, 0.001, 0.006], umbral=0.006)
     assert r['TransactionID'].tolist() == [1, 2, 3]
     assert r['Decisión'].tolist() == ['Aprobar', 'Revisar', 'Revisar']
     assert r['Fraude real'].tolist() == ['No', 'No', 'Sí']
     assert r['Probabilidad estimada (%)'].tolist() == [0.1, 0.6, 50.0]
+    assert r['Monto (USD)'].tolist() == [6.0, 33.26, 5.0]
 
 
 # --- the page ------------------------------------------------------------------------------

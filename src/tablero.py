@@ -87,7 +87,7 @@ def resumen_grupo(transacciones, probabilidades, umbral):
     """Table of the transactions that share a card1 value, in time order."""
     resumen = pd.DataFrame({
         'TransactionID': transacciones['TransactionID'].to_numpy(),
-        'Monto (USD)': transacciones['TransactionAmt'].to_numpy(),
+        'Monto (USD)': np.round(transacciones['TransactionAmt'].to_numpy(dtype=float), 2),
         'Probabilidad estimada (%)': np.round(np.asarray(probabilidades) * 100, 2),
         'Decisión': np.where(np.asarray(probabilidades) >= umbral, "Revisar", "Aprobar"),
         'Fraude real': np.where(transacciones['isFraud'].to_numpy() == 1, "Sí", "No"),

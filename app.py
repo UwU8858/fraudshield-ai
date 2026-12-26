@@ -184,7 +184,7 @@ resumen = resumen_grupo(del_grupo, modelo.predict_proba(matriz_modelo(del_grupo,
 st.dataframe(resumen, width='stretch', hide_index=True)
 
 recientes = resumen.tail(MAX_BARRAS)
-fig2, ax2 = plt.subplots(figsize=(10, 3.6))
+fig2, ax2 = plt.subplots(figsize=(10, 4.4))
 colores = [COLOR_FRAUDE if f == "Sí" else COLOR_LEGITIMA for f in recientes['Fraude real']]
 ax2.bar(range(len(recientes)), recientes['Probabilidad estimada (%)'] / 100, color=colores)
 ax2.axhline(y=UMBRAL, color='#444444', linestyle='--', linewidth=1)
@@ -198,7 +198,7 @@ ax2.legend(handles=[
     Patch(color=COLOR_LEGITIMA, label="No fraude"),
     plt.Line2D([0], [0], color='#444444', linestyle='--', linewidth=1,
                label=f"Umbral de revisión ({UMBRAL:.1%})"),
-], frameon=False)
+], frameon=False, loc='upper center', bbox_to_anchor=(0.5, -0.2), ncol=3)   # below the plot, off the bars
 fig2.tight_layout()
 st.pyplot(fig2)
 plt.close(fig2)
