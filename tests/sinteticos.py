@@ -46,3 +46,14 @@ def transacciones_crudas(n, semilla=0, con_etiqueta=True):
 def fila_a_json(fila):
     """One DataFrame row -> the dict a JSON client would send (NaN/None -> null)."""
     return {k: (None if pd.isna(v) else (v.item() if hasattr(v, 'item') else v)) for k, v in fila.items()}
+
+
+def datos_codificados(n, stats, feature_cols, semilla=0):
+    """Synthetic stand-in for data/processed/test_encoded_final.parquet (what the dashboard reads)."""
+    from feature_engineering import GRUPOS_V, codificar, hora_del_dia, transform_feature_engineering
+    crudo = transacciones_crudas(n, semilla)
+    crudo.loc[0, ['card4', 'card6']] = None             # first row: unknown card network and type
+    crudo['hour_of_day'] = hora_del_dia(crudo['TransactionDT'])
+    codificado = codificar(transform_feature_engineering(crudo, stats, GRUPOS_V))
+    return codificado.reindex(
+        columns=list(feature_cols) + ['isFraud', 'TransactionID', 'TransactionDT'], fill_value=0)

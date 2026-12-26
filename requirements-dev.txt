@@ -1,4 +1,8 @@
+# Tests and lint. The dashboard tests also need requirements-dashboard.txt
+# (`make install-dev` installs both).
 -r requirements.txt
-pytest==8.4.2
+pytest==9.0.3
+pytest-cov==7.1.0
+hypothesis==6.179.0
 httpx==0.28.1
 ruff==0.14.3
