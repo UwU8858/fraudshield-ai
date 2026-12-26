@@ -10,10 +10,9 @@ filterwarnings = [
 
 [tool.coverage.run]
 source = ["api", "app", "src"]
-omit = ["src/anomaly_detection.py"]   # optional experiment; needs data/processed to run
 
 [tool.coverage.report]
-fail_under = 75
+fail_under = 90
 
 [tool.ruff]
 line-length = 110

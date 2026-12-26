@@ -12,3 +12,5 @@ catboost_info/
 .env
 prueba.ipynb
 models/modelo_anomalias.pkl
+.coverage
+.hypothesis/
