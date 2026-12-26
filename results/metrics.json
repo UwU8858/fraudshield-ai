@@ -45,6 +45,14 @@
     "0.500": 2144326.46,
     "0.700": 2273070.04
   },
+  "n_fraudes_test": 4064,
+  "fraccion_marcada_test_umbral_validacion": 0.6266467978460393,
+  "sensibilidad_revision_cobrada_a_fraudes_detectados": {
+    "umbral_validacion": 325176.49447000003,
+    "umbral_0_5": 2148788.88282,
+    "marcar_todo": 409834.76000000007,
+    "sin_modelo": 2689810.4217600003
+  },
   "modelo_incluido_(80%_train)": {
     "n_test": 118108,
     "pr_auc_test": 0.5229296377935142,
@@ -55,6 +63,8 @@
       "costo_falsos_negativos": 82389.57804,
       "num_falsos_positivos": 71382,
       "num_falsos_negativos": 133
-    }
+    },
+    "fraccion_marcada_test_umbral_validacion": 0.6376621397365123,
+    "costo_test_umbral_validacion_con_revision_cobrada": 343725.68804
   }
 }

@@ -6,8 +6,13 @@ IEEE-CIS is temporal, so everything is split by time (no shuffling):
 
 * Feature-engineering statistics and the model are fit on `train` only.
 * The business-cost threshold is chosen on `validation` only.
-* `test` is touched once, to report PR-AUC / ROC-AUC and the cost at the
-  threshold that was already chosen.
+* `test` is only scored at the end, to report PR-AUC / ROC-AUC and the cost at
+  the threshold that was already chosen. Nothing in this script is tuned on it.
+
+Caveat: the project did look at this same last 20% before this script existed.
+The model family (docs/06) and the decision to keep the default hyperparameters
+(docs/07) were taken with test scores in view, so the test numbers are not a
+fully untouched estimate. The README says so next to the results.
 
 For comparison it also reports what the (leaky) shortcut would have given:
 choosing the threshold directly on test.
@@ -30,7 +35,7 @@ from lightgbm import LGBMClassifier
 from sklearn.metrics import average_precision_score, precision_recall_curve, roc_auc_score
 
 sys.path.append(os.path.dirname(__file__))
-from costs import barrer_umbrales, calcular_costo_total, mejor_umbral  # noqa: E402
+from costs import COSTO_FP, barrer_umbrales, calcular_costo_total, mejor_umbral  # noqa: E402
 from feature_engineering import GRUPOS_V, fit_feature_engineering, limpiar_nombre_columna  # noqa: E402
 from train import aplicar_fe_multiple, cargar_y_unir_datos  # noqa: E402
 
@@ -59,6 +64,7 @@ def main():
     train, val, test = split_temporal_3(df)
     del df
     print(f"train={len(train)} val={len(val)} test={len(test)}")
+    # <= and not <: two transactions can share the same second at a boundary
     assert train.TransactionDT.max() <= val.TransactionDT.min()
     assert val.TransactionDT.max() <= test.TransactionDT.min()
 
@@ -86,6 +92,10 @@ def main():
     sin_modelo = calcular_costo_total(y_test, np.zeros(len(y_test)), m_test)['costo_total']
     todo_fraude = calcular_costo_total(y_test, np.ones(len(y_test)), m_test)['costo_total']
 
+    def con_revision_cobrada(y, pred, montos):
+        """Same cost, but the review of each detected fraud is charged too."""
+        return calcular_costo_total(y, pred, montos, costo_revision_vp=COSTO_FP)['costo_total']
+
     metrics = {
         'n_train': len(train), 'n_val': len(val), 'n_test': len(test),
         'fraud_rate_test': float(y_test.mean()),
@@ -102,6 +112,15 @@ def main():
         'costo_test_por_umbral': {f"{r['umbral']:.3f}": round(r['costo_total'], 2)
                                   for r in filas_test if round(r['umbral'], 3) in
                                   (0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.7)},
+        'n_fraudes_test': int(y_test.sum()),
+        'fraccion_marcada_test_umbral_validacion': float((p_test >= u_val).mean()),
+        # Sensitivity of the cost assumption "a detected fraud costs nothing".
+        'sensibilidad_revision_cobrada_a_fraudes_detectados': {
+            'umbral_validacion': con_revision_cobrada(y_test, p_test >= u_val, m_test),
+            'umbral_0_5': con_revision_cobrada(y_test, p_test >= 0.5, m_test),
+            'marcar_todo': con_revision_cobrada(y_test, np.ones(len(y_test)), m_test),
+            'sin_modelo': sin_modelo,
+        },
     }
     # Shipped model (trained on the first 80% by src/train.py), same test rows.
     ruta_test = 'data/processed/test_encoded_final.parquet'
@@ -118,13 +137,17 @@ def main():
             'pr_auc_test': float(average_precision_score(t['isFraud'], pe)),
             'roc_auc_test': float(roc_auc_score(t['isFraud'], pe)),
             'costo_test_umbral_validacion': r,
+            'fraccion_marcada_test_umbral_validacion': float((pe >= u_val).mean()),
+            'costo_test_umbral_validacion_con_revision_cobrada': con_revision_cobrada(
+                t['isFraud'].values, pe >= u_val, t['TransactionAmt'].values),
         }
 
     with open('results/metrics.json', 'w') as f:
         json.dump(metrics, f, indent=2)
     with open('models/threshold.json', 'w') as f:
         json.dump({'umbral': u_val,
-                   'nota': 'Elegido en validacion (ver src/evaluate.py); no se vio el test.'}, f, indent=2)
+                   'nota': 'Elegido en validacion (ver src/evaluate.py); el test no se uso para elegirlo.'},
+                  f, indent=2)
 
     # Figure 1: PR curve (test)
     prec, rec, _ = precision_recall_curve(y_test, p_test)

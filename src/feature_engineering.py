@@ -141,8 +141,7 @@ def transformar_para_modelo(df_raw, stats, feature_cols):
     active in these rows) and those are filled with 0. A raw or derived feature that
     is absent is an error: filling it with 0 would silently change the prediction.
     """
-    df = df_raw.copy()
-    df['hour_of_day'] = hora_del_dia(df['TransactionDT'])
+    df = pd.concat([df_raw, hora_del_dia(df_raw['TransactionDT']).rename('hour_of_day')], axis=1)
     codificado = codificar(transform_feature_engineering(df, stats, GRUPOS_V))
 
     faltantes = [c for c in feature_cols if c not in codificado.columns and not es_columna_dummy(c)]

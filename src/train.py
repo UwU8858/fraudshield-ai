@@ -28,8 +28,8 @@ def cargar_y_unir_datos(ruta_transaction, ruta_identity):
     train_transaction = pd.read_csv(ruta_transaction)
     train_identity = pd.read_csv(ruta_identity)
     df = train_transaction.merge(train_identity, on='TransactionID', how='left')
-    df['hour_of_day'] = hora_del_dia(df['TransactionDT'])
-    return df
+    # concat instead of df['hour_of_day'] = ...: inserting into a ~430-column frame fragments it
+    return pd.concat([df, hora_del_dia(df['TransactionDT']).rename('hour_of_day')], axis=1)
 
 
 def hacer_split_temporal(df, proporcion_train=0.8):
