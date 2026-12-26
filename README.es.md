@@ -4,7 +4,7 @@
 
 > Las cifras actualizadas, el inicio rápido (`make ...`) y las notas de método están en el [README en inglés](README.md). Este archivo conserva la descripción original en español.
 
-Sistema de detección de fraude financiero con Machine Learning — proyecto de portafolio que cubre el ciclo completo de un producto de ciencia de datos: desde la definición del problema de negocio hasta una API y un dashboard listos para ejecutarse (proyecto de portafolio, no un sistema en producción), con explicabilidad, monitoreo y una interfaz interactiva.
+Sistema de detección de fraude financiero con Machine Learning — proyecto de portafolio que cubre el ciclo completo de un producto de ciencia de datos: desde la definición del problema de negocio hasta una API y un dashboard listos para ejecutarse (proyecto de portafolio, no un sistema en producción), con explicabilidad (SHAP), un registro básico de predicciones y una interfaz interactiva. El monitoreo de deriva solo está diseñado ([docs/14](docs/14_monitoring.md)), no implementado.
 
 ## Tabla de contenido
 
@@ -18,7 +18,7 @@ Sistema de detección de fraude financiero con Machine Learning — proyecto de 
 
 ## Resumen del proyecto
 
-FraudShield AI busca minimizar la **pérdida neta del negocio** — la suma del costo por fraude no detectado más el costo por fricción de falsos positivos — en lugar de simplemente maximizar la detección de fraude a cualquier costo. El proyecto está diseñado conceptualmente como un sistema de **detección en cascada** de dos etapas (filtro rápido en tiempo real + análisis profundo asíncrono), inspirado en cómo operan sistemas reales de la industria (Stripe Radar, PayPal). Esta implementación se enfoca en la **Etapa 2** de esa arquitectura: el modelo de análisis profundo con feature engineering avanzado y explicabilidad.
+FraudShield AI busca minimizar la **pérdida neta del negocio** — la suma del costo por fraude no detectado más el costo por fricción de falsos positivos — en lugar de simplemente maximizar la detección de fraude a cualquier costo. El proyecto está pensado conceptualmente como un sistema de **detección en cascada** de dos etapas (filtro rápido en tiempo real + análisis profundo asíncrono), un diseño habitual en la literatura sobre prevención de fraude; no se afirma que ningún proveedor concreto funcione así. Esta implementación se enfoca en la **Etapa 2** de esa arquitectura: el modelo de análisis profundo con feature engineering avanzado y explicabilidad.
 
 ## Arquitectura
 
@@ -32,23 +32,25 @@ Datos crudos (Kaggle IEEE-CIS)
   Modelo LightGBM (models/modelo_final.pkl)
         │
         ├──► API REST (api.py, FastAPI)
-        ├──► Dashboard interactivo (app.py, Streamlit)
-        └──► Capa complementaria de anomalías (src/anomaly_detection.py)
+        └──► Dashboard interactivo (app.py, Streamlit)
+
+Experimento aparte, que no usan ni la API ni el dashboard:
+  src/anomaly_detection.py (Isolation Forest, señal débil; ver docs/09)
 ```
 
 ## Dataset
 
-[IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) (Kaggle, datos reales de Vesta Corporation): ~590,000 transacciones, ~434 columnas originales, con un desbalance de clases de 96.5% legítimas / 3.5% fraude.
+[IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) (Kaggle, datos de Vesta Corporation, anonimizados): ~590,000 transacciones (solo ~24% con datos de identidad), ~434 columnas originales, con un desbalance de clases de 96.5% legítimas / 3.5% fraude.
 
 Se eligió sobre el dataset clásico de tarjetas de crédito (ULB) porque este último viene con features ya transformadas por PCA (anónimas), lo que elimina la posibilidad de hacer feature engineering real — una de las habilidades centrales que este proyecto busca demostrar.
 
 ## Resultados principales
 
-- **Modelo final:** LightGBM (configuración por defecto). Se comparó contra XGBoost, CatBoost y una regresión logística baseline. LightGBM se eligió por su balance entre calidad (PR-AUC ≈ 0.48 en test con el protocolo temporal 64/16/20) y velocidad de entrenamiento, relevante para la etapa de optimización de hiperparámetros.
-- **Feature Engineering:** 15 features de nulidad por bloque en las columnas anónimas `V*` (detectadas automáticamente por correlación de nulidad), imputación con mediana, agrupación de variables categóricas de alta cardinalidad, y una feature derivada de monto relativo por tarjeta.
-- **Optimización de hiperparámetros:** se probó extensivamente, mostrando mejoras aparentes en validación que no se sostenían en el conjunto de test — evidencia real de por qué nunca se debe optimizar sobre el conjunto de evaluación final. Se conservó la configuración por defecto.
+- **Modelo final:** LightGBM (configuración por defecto). Se comparó contra XGBoost, CatBoost y una regresión logística baseline. LightGBM se eligió por su balance entre calidad (PR-AUC ≈ 0.48 en test con el protocolo temporal 64/16/20) y velocidad de entrenamiento. Esa comparación se hizo sobre el mismo último 20% que hoy se reporta como test.
+- **Feature Engineering:** 15 features de nulidad por bloque en las columnas anónimas `V*` (detectadas automáticamente por correlación de nulidad), imputación con mediana, agrupación de variables categóricas de alta cardinalidad, y una feature derivada: el monto relativo a la mediana de su grupo `card1` (un atributo anonimizado que comparten muchas tarjetas; no es un número de tarjeta).
+- **Optimización de hiperparámetros:** se probó en dos rondas; las mejoras vistas en validación no se sostuvieron en test y se conservó la configuración por defecto. Esa decisión se tomó mirando el test, así que las métricas de test no son una estimación intocada (ver las notas de método del README en inglés).
 - **Explicabilidad (SHAP):** confirma que las variables más importantes coinciden con los hallazgos del análisis exploratorio (tipo de tarjeta, tipo de producto), y revela que columnas nunca analizadas individualmente en el EDA (bloques `V`, `C`, `D`) también son relevantes para el modelo.
-- **Función de costo de negocio:** se construyó con datos reales de la industria (costo de revisión manual ≈ $3.47 USD, multiplicador de costo total de fraude ≈ 4.41x), encontrando que el umbral que minimiza el costo (0.006, ahora elegido en validación y no en test) es mucho más bajo que 0.5. Con esos supuestos de costo conviene revisar ~63% de las transacciones, así que la cifra en dólares no es un resultado operativo realista.
+- **Función de costo de negocio:** usa cifras publicadas por proveedores del sector, no medidas en estos datos (revisión manual ≈ $3.47 USD según Signifyd; costo total del fraude ≈ 4.41 veces el monto según el estudio de LexisNexis de 2023 para instituciones financieras de Norteamérica; enlaces en el README en inglés), y supone que un fraude detectado no cuesta nada. Con ella se encontró que el umbral que minimiza el costo (0.006, ahora elegido en validación y no en test) es mucho más bajo que 0.5. Con esos supuestos de costo conviene revisar ~63% de las transacciones, así que la cifra en dólares no es un resultado operativo realista.
 
 ## Estructura del repositorio
 
@@ -57,13 +59,19 @@ Se eligió sobre el dataset clásico de tarjetas de crédito (ULB) porque este �
 ├── models/             # Modelo entrenado y artefactos de Feature Engineering (.pkl)
 ├── notebooks/          # Notebooks de exploración, EDA y bitácora del proyecto
 ├── src/
-│   ├── feature_engineering.py   # Funciones fit/transform reutilizables
+│   ├── feature_engineering.py   # Funciones fit/transform (las usan el entrenamiento y la API)
+│   ├── esquema.py               # Esquema de entrada y validación de la API
 │   ├── train.py                 # Pipeline de entrenamiento del modelo principal
-│   └── anomaly_detection.py     # Capa complementaria (Isolation Forest)
+│   ├── evaluate.py              # Protocolo de evaluación temporal (train/validación/test)
+│   ├── costs.py                 # Función de costo y barrido de umbrales
+│   ├── tablero.py               # Funciones de apoyo del dashboard
+│   └── anomaly_detection.py     # Experimento aparte (Isolation Forest)
+├── tests/              # Pruebas con datos sintéticos (no necesitan los datos de Kaggle)
+├── results/            # Métricas y figuras que genera `make evaluate`
 ├── api.py              # API REST (FastAPI)
 ├── app.py              # Dashboard interactivo (Streamlit)
-├── Dockerfile          # Contenedor para desplegar la API
-└── requirements.txt
+├── Dockerfile          # Contenedor de la API
+└── requirements*.txt   # Dependencias fijadas (API, entrenamiento, dashboard, pruebas)
 ```
 
 ## Cómo correr el proyecto
@@ -80,7 +88,7 @@ pip install -r requirements-dev.txt -r requirements-dashboard.txt
 
 ### 2. Descargar el dataset
 
-Este repositorio no incluye los datos crudos (por tamaño). Descarga el dataset [IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) de Kaggle y coloca los archivos CSV en `data/raw/`.
+Este repositorio no incluye los datos (las reglas del concurso no permiten redistribuirlos). Acepta las reglas y descarga el dataset [IEEE-CIS Fraud Detection](https://www.kaggle.com/c/ieee-fraud-detection) de Kaggle y coloca los archivos CSV en `data/raw/`.
 
 ### 3. Entrenar el modelo
 
@@ -90,20 +98,29 @@ make train      # o: python src/train.py
 
 Esto genera `models/modelo_final.pkl` y los datasets procesados en `data/processed/`.
 
-Opcional: `make anomalies` regenera `models/modelo_anomalias.pkl` (Isolation Forest, 93 MB; no está en git). La API y el dashboard funcionan sin él.
+Opcional: `make anomalies` regenera `models/modelo_anomalias.pkl` (Isolation Forest, 93 MB; no está en git). Es un experimento aparte: la API y el dashboard no lo usan.
 
 ### 4. Correr la API
 
 ```bash
-uvicorn api:app --reload
+make api        # o: uvicorn api:app --reload
+curl -X POST localhost:8000/predecir -H "Content-Type: application/json" -d @ejemplo_transaccion.json
 ```
 
-Documentación interactiva disponible en `http://localhost:8000/docs`.
+Documentación interactiva en `http://localhost:8000/docs`; `GET /esquema` lista los campos. Solo cuatro son obligatorios (`TransactionDT`, `TransactionAmt`, `ProductCD`, `card1`) y un campo que no se envía equivale a `null`. La respuesta trae la probabilidad y la decisión: `revisar` (enviar a revisión manual, no un veredicto de fraude) o `aprobar`. Es una demo sin autenticación: no envíes datos reales ni personales; `ejemplo_transaccion.json` es sintético.
 
 ### 5. Correr el dashboard
 
 ```bash
-streamlit run app.py
+make dashboard  # o: streamlit run app.py
+```
+
+Necesita `data/processed/` (lo genera `make train`).
+
+### Pruebas
+
+```bash
+make test       # datos sintéticos; no necesita los datos de Kaggle
 ```
 
 ### 6. Correr con Docker (alternativa a los pasos 4-5 para la API)
@@ -131,3 +148,6 @@ El proyecto se desarrolló en 15 etapas, cada una documentada en detalle en `doc
 12. [API](docs/12_api.md)
 13. [Dockerización](docs/13_docker.md)
 14. [Monitoreo](docs/14_monitoring.md)
+15. [Despliegue](docs/15_deployment.md)
+
+Estos documentos son la bitácora de cada etapa tal como se escribió. Donde una cifra o una afirmación quedó desactualizada, una nota al inicio lo dice; la referencia vigente es el README en inglés y `results/metrics.json`. La ficha del modelo está en [docs/model_card.md](docs/model_card.md).
